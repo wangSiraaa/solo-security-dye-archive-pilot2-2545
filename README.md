@@ -28,6 +28,14 @@ python3 -m unittest discover -s tests
 | 缩窄一个参考浴更正限使一组可领 | `apply_narrow_bath`：T-03 由不可领变可领 |
 | 还原履历、单换一支分液器步长 | `restore_t04_receipt`；B 步长 0.02 → 0.14 mL |
 | 两张共用基液复验单按实际混色与耗量分别办结 | `base_ledger` 逐笔记账，RV-101 过、RV-102 拒收 |
+| 取样入口不默换未准批次；不足即拒取，只认明确生效的补液签批 | `lab._draw_base`、`lab.run_order` 预检、`lab.apply_approval` |
+| 已兑现对照不得重登记为后来批次 | `lab.relabel_credential` |
+| 盲样接收名单、匿名标记白名单、各席独立交件格 | `supervision.SupervisionDesk` |
+| 监台核验两份对照（实际来源 + 同批合同）后才向指定复核席发样 | `ControlCredential.verify`、`release_pair` |
+| 未获准席位无样，返回单不含来源样管字段 | `release_pair` 名单校验、`return_slip` |
+| 四份对照说领同批时，只放走两方凭据一致且同批余量够的那一批 | `choose_release_lot` |
+| 现场查验先办妥真实合规接收，才允许同批双样登记 | `DoubleSampleLedger.record_reception`、`record_issue` |
+| 同批完成前不签发合格双样证明；实发与在库逐条对账 | `DoubleSampleLedger.certificate`、`reconcile` |
 
 ## 五管基线结论（宽校正窗 ±0.80°C，预算 295 等效小时）
 

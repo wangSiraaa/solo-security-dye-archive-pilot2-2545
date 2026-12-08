@@ -177,6 +177,14 @@
       ]
     }
   },
+  "base_refusal_before_approval": "RV-101：基液 BL-07 余量不足两份对照，等待明确生效的补液签批",
+  "base_approval": {
+    "ok": true,
+    "approval_id": "APL-2026-0117（虚构）",
+    "lot_id": "BL-07",
+    "added_ml": 150.0,
+    "remaining_ml": 200.0
+  },
   "second_round": [
     {
       "order": "RV-101",
@@ -208,7 +216,7 @@
             "A": 0.24,
             "B": 0.42
           },
-          "base_lot": "BL-08",
+          "base_lot": "BL-07",
           "strengths": {
             "A": 0.8100315463645062,
             "B": 0.8043835047248984
@@ -239,7 +247,7 @@
             "A": 0.5,
             "B": 0.42
           },
-          "base_lot": "BL-08",
+          "base_lot": "BL-07",
           "strengths": {
             "A": 1.0,
             "B": 1.0
@@ -259,7 +267,7 @@
             "A": 0.5,
             "B": 0.42
           },
-          "base_lot": "BL-08",
+          "base_lot": "BL-07",
           "strengths": {
             "A": 0.8100315463645062,
             "B": 0.8043835047248984
@@ -309,27 +317,318 @@
     },
     {
       "order": "RV-101",
-      "base_lot": "BL-08",
+      "base_lot": "BL-07",
       "ml": 50.0
     },
     {
       "order": "RV-102",
-      "base_lot": "BL-08",
+      "base_lot": "BL-07",
       "ml": 50.0
     },
     {
       "order": "RV-102",
-      "base_lot": "BL-08",
+      "base_lot": "BL-07",
       "ml": 50.0
     }
   ],
   "base_lots_remaining": {
     "BL-07": 0.0,
-    "BL-08": 100.0
+    "BL-08": 250.0
   },
   "dye_remaining_ml": {
     "A": 15.040000000000006,
     "B": 12.68
+  },
+  "blind_release": {
+    "released_a": [
+      {
+        "sample_id": "BLIND-0001",
+        "order_id": "RV-101",
+        "tag": "nominal",
+        "marker": "M-A1",
+        "base_lot": "BL-07",
+        "source_tubes": {
+          "A": "T-01",
+          "B": "T-02"
+        },
+        "credential_id": "RV-101-nominal",
+        "seat": "SEAT-A",
+        "sequence": 1
+      },
+      {
+        "sample_id": "BLIND-0002",
+        "order_id": "RV-101",
+        "tag": "worst-case",
+        "marker": "M-A2",
+        "base_lot": "BL-07",
+        "source_tubes": {
+          "A": "T-01",
+          "B": "T-02"
+        },
+        "credential_id": "RV-101-worst-case",
+        "seat": "SEAT-A",
+        "sequence": 2
+      }
+    ],
+    "denied_b": {
+      "ok": false,
+      "released": [],
+      "problems": [
+        "席位 SEAT-B 不在盲样接收名单，拒绝发样"
+      ],
+      "seat": "SEAT-B"
+    },
+    "return_slip": {
+      "marker": "M-A1",
+      "order_id": "RV-101",
+      "tag": "nominal",
+      "result": "通过"
+    }
+  },
+  "contract_and_seat_changes": {
+    "after_contract_change": {
+      "ok": true,
+      "released": [
+        {
+          "sample_id": "BLIND-0003",
+          "order_id": "RV-101",
+          "tag": "nominal",
+          "marker": "M-B1",
+          "base_lot": "BL-08",
+          "source_tubes": {
+            "A": "T-01",
+            "B": "T-02"
+          },
+          "credential_id": "RV-201-nominal",
+          "seat": "SEAT-A",
+          "sequence": 3
+        },
+        {
+          "sample_id": "BLIND-0004",
+          "order_id": "RV-101",
+          "tag": "worst-case",
+          "marker": "M-B2",
+          "base_lot": "BL-08",
+          "source_tubes": {
+            "A": "T-01",
+            "B": "T-02"
+          },
+          "credential_id": "RV-201-worst-case",
+          "seat": "SEAT-A",
+          "sequence": 4
+        }
+      ],
+      "slot_SEAT_A": [
+        [
+          "BLIND-0001",
+          "BL-07"
+        ],
+        [
+          "BLIND-0002",
+          "BL-07"
+        ],
+        [
+          "BLIND-0003",
+          "BL-08"
+        ],
+        [
+          "BLIND-0004",
+          "BL-08"
+        ]
+      ]
+    },
+    "after_seat_switch": {
+      "ok": true,
+      "released": [
+        {
+          "sample_id": "BLIND-0005",
+          "order_id": "RV-101",
+          "tag": "nominal",
+          "marker": "M-C1",
+          "base_lot": "BL-07",
+          "source_tubes": {
+            "A": "T-01",
+            "B": "T-02"
+          },
+          "credential_id": "RV-202-nominal",
+          "seat": "SEAT-B",
+          "sequence": 5
+        },
+        {
+          "sample_id": "BLIND-0006",
+          "order_id": "RV-101",
+          "tag": "worst-case",
+          "marker": "M-C2",
+          "base_lot": "BL-07",
+          "source_tubes": {
+            "A": "T-01",
+            "B": "T-02"
+          },
+          "credential_id": "RV-202-worst-case",
+          "seat": "SEAT-B",
+          "sequence": 6
+        }
+      ],
+      "slot_SEAT_B": [
+        [
+          "BLIND-0005",
+          "BL-07"
+        ],
+        [
+          "BLIND-0006",
+          "BL-07"
+        ]
+      ]
+    }
+  },
+  "relabel_guard": {
+    "same_lot": {
+      "ok": true,
+      "problems": []
+    },
+    "later_lot": {
+      "ok": false,
+      "problems": [
+        "已兑现对照 RV-101-nominal 绑定 BL-07，不得重登记为后来批次 BL-08"
+      ]
+    }
+  },
+  "double_sample": {
+    "reception": {
+      "SEAT-A": {
+        "ok": true,
+        "problems": []
+      },
+      "SEAT-B": {
+        "ok": true,
+        "problems": []
+      }
+    },
+    "lot_choice_tight": {
+      "ok": false,
+      "lot": null,
+      "problems": [
+        "无任一批次同时满足两方凭据与同批余量，不发样"
+      ]
+    },
+    "lot_choice_after": {
+      "ok": true,
+      "lot": "BL-07",
+      "viable": [
+        {
+          "lot": "BL-07",
+          "need_ml": 200.0,
+          "available_ml": 250.0
+        }
+      ],
+      "problems": [],
+      "available_ml": 250.0,
+      "need_ml": 200.0
+    },
+    "certificate_early": {
+      "ok": false,
+      "certificate_id": null,
+      "batches": {
+        "SEAT-A": null,
+        "SEAT-B": null
+      },
+      "problems": [
+        "席位 SEAT-A 未集齐同批双样",
+        "席位 SEAT-B 未集齐同批双样"
+      ]
+    },
+    "certificate": {
+      "ok": true,
+      "certificate_id": "DBL-APL-2026-0117-BL-07",
+      "batch": "BL-07",
+      "seats": [
+        "SEAT-A",
+        "SEAT-B"
+      ],
+      "batches": {
+        "SEAT-A": "BL-07",
+        "SEAT-B": "BL-07"
+      },
+      "problems": []
+    },
+    "reconcile": {
+      "inventories": {
+        "SEAT-A": {
+          "specimens": [
+            {
+              "sample_id": "BLIND-A-OLD",
+              "tag": "nominal",
+              "base_lot": "BL-07"
+            },
+            {
+              "sample_id": "BLIND-A-WC",
+              "tag": "worst-case",
+              "base_lot": "BL-07"
+            }
+          ],
+          "pair_batch": "BL-07"
+        },
+        "SEAT-B": {
+          "specimens": [
+            {
+              "sample_id": "BLIND-B-N",
+              "tag": "nominal",
+              "base_lot": "BL-07"
+            },
+            {
+              "sample_id": "BLIND-B-WC",
+              "tag": "worst-case",
+              "base_lot": "BL-07"
+            }
+          ],
+          "pair_batch": "BL-07"
+        }
+      },
+      "issue_ledger": [
+        {
+          "sample_id": "BLIND-A-OLD",
+          "order_id": "RV-101",
+          "tag": "nominal",
+          "base_lot": "BL-07",
+          "marker": "M-A1",
+          "seat": "SEAT-A"
+        },
+        {
+          "sample_id": "BLIND-A-WC",
+          "order_id": "RV-101",
+          "tag": "worst-case",
+          "base_lot": "BL-07",
+          "marker": "M-A2",
+          "seat": "SEAT-A"
+        },
+        {
+          "sample_id": "BLIND-B-N",
+          "order_id": "RV-101",
+          "tag": "nominal",
+          "base_lot": "BL-07",
+          "marker": "M-B1",
+          "seat": "SEAT-B"
+        },
+        {
+          "sample_id": "BLIND-B-WC",
+          "order_id": "RV-101",
+          "tag": "worst-case",
+          "base_lot": "BL-07",
+          "marker": "M-B2",
+          "seat": "SEAT-B"
+        }
+      ],
+      "returns": [],
+      "pending": [
+        {
+          "seat": "SEAT-B",
+          "order_id": "RV-101",
+          "seq": 1
+        }
+      ],
+      "consistent": true,
+      "discrepancies": []
+    }
   },
   "tamper_checks": {
     "clean": {

@@ -13,8 +13,10 @@ from . import color
 from .application import build_application
 from .archive import (BUDGET_EQH, apply_narrow_bath, build_world,
                       leadability, restore_t04_receipt, worst_exposure)
-from .lab import (DELTA_E_LIMIT, ExternalLab, RecheckOrder,
-                  independently_verify, packet_for)
+from .lab import (DELTA_E_LIMIT, BaseApproval, BaseBatchError, ExternalLab,
+                  RecheckOrder, base_needed_for, independently_verify, packet_for)
+from .supervision import (BlindSample, ControlCredential, DoubleSampleLedger,
+                          SupervisionDesk, choose_release_lot)
 
 SIGNED_DOSES = {
     "RV-101": {"A": 0.24, "B": 0.36},
@@ -126,9 +128,28 @@ def run() -> dict:
 
     # ---------- 4. 单换 B 分液器步长：同一实验室续开，两张复验单分别办结 ----------
     print(section("4. 单换 B 分液器步长 0.02 -> 0.14 mL（A 不变），同实验室续开"))
-    print("两张复验单须共享基液批次 BL-07；库存与基液台账沿用第一轮。")
+    print("两张复验单须共享合同批次 BL-07；库存与基液台账沿用第一轮。")
     lab.dispenser.steps_ml["B"] = 0.14
+    lab.set_base_contract("BL-07")
     new_orders = make_orders("BL-07")
+    print(f"改订同批合同后 BL-07 余量 {lab.base_lots['BL-07']:.1f}mL，"
+          f"两张单共需两份对照基液 {2 * base_needed_for(new_orders[0]):.1f}mL。")
+    refusal = None
+    try:
+        lab.run_order(new_orders[0], tubes_ab)
+    except BaseBatchError as exc:
+        refusal = str(exc)
+        print(f"取样入口拒取（不默换未准批次）：{refusal}")
+    out["base_refusal_before_approval"] = refusal
+
+    approval = BaseApproval("APL-2026-0117（虚构）", "BL-07", 150.0,
+                            effective=True, source="另站调来的同批余料",
+                            note="只补同批 BL-07，不得改取 BL-08")
+    applied = lab.apply_approval(approval)
+    print(f"补液签批 {approval.approval_id} 明确生效："
+          f"BL-07 +{applied['added_ml']:.1f}mL -> {applied['remaining_ml']:.1f}mL")
+    out["base_approval"] = applied
+
     second_results = []
     for order in new_orders:
         lab.run_order(order, tubes_ab)
@@ -154,8 +175,180 @@ def run() -> dict:
     out["base_lots_remaining"] = lab.base_lots
     out["dye_remaining_ml"] = lab.tube_stock
 
-    # ---------- 5. 封存件防拆演示 ----------
-    print(section("5. 封存件防拆/误贴核验演示"))
+    # ---------- 5. 盲样监督放行 ----------
+    print(section("5. 盲样监督放行：取样端凭据 -> 监督台核验 -> 指定复核席"))
+    # 取样端从两张第二轮复验单取实际分液 + 同批合同凭据，组成“两份对照”。
+    control_a = list(second_results[0].credentials)  # RV-101 nominal + worst-case
+    control_b = list(second_results[1].credentials)  # RV-102 nominal + worst-case
+    # 监督台独立持有接收名单、匿名标记白名单与各席交件格。
+    desk = SupervisionDesk("SUPERVISION-7")
+    desk.authorize_seat("SEAT-A")
+    clerk = "SEAT-B"  # 未获准席位
+    for marker in ("M-A1", "M-A2"):
+        desk.allow_marker(marker)
+
+    print("\n[5a] 监督台核验两份对照后，向已授权复核席投样")
+    released = desk.release_pair(control_a, contract_lot="BL-07",
+                                 markers=["M-A1", "M-A2"], seat="SEAT-A",
+                                 authorization="SEAT-A")
+    print(f"放行 SEAT-A：{'成功，投样 2 份' if released['ok'] else released['problems']}")
+    for sample in released["released"]:
+        print(f"  {sample.sample_id} 标记={sample.marker} 对照={sample.tag} "
+              f"批次={sample.base_lot} 来源={sample.source_tubes}")
+
+    print("\n[5b] 未获准的席位：无样，且不能从返回单反推原管身份")
+    denied = desk.release_pair(control_a, contract_lot="BL-07",
+                               markers=["M-A1", "M-A2"], seat=clerk,
+                               authorization=clerk)
+    print(f"  {clerk} 无接收授权 -> 放行{'被拒' if not denied['ok'] else '成功'}："
+          f"{denied['problems'] or '无'}")
+    if released["released"]:
+        slip = desk.return_slip(released["released"][0], "通过")
+        print(f"  返回单只含匿名标记与结论：{slip}")
+        leaky = {k: v for k, v in slip.items()
+                 if k in ("source_tubes", "credential_id", "base_lot")}
+        print(f"  返回单是否泄露原管来源字段：{leaky or '无'}")
+    out["blind_release"] = {
+        "released_a": [vars(s) for s in released["released"]],
+        "denied_b": denied,
+        "return_slip": slip if released["released"] else None,
+    }
+
+    print("\n[5c] 正常双签放样后单改基液合同，再恢复合同并只换接收席授权，"
+          "两次均有可见发样变化")
+    for marker in ("M-B1", "M-B2", "M-C1", "M-C2"):
+        desk.allow_marker(marker)
+
+    def fresh_controls(lot: str, prefix: str) -> list[ControlCredential]:
+        # 合同改订后按当前合同重新双签两份对照（已兑现的旧对照不动，不重登记）。
+        return [ControlCredential(f"{prefix}-nominal", "RV-101", "nominal", lot,
+                                  {"A": "T-01", "B": "T-02"}, lot, True, True),
+                ControlCredential(f"{prefix}-worst-case", "RV-101", "worst-case",
+                                  lot, {"A": "T-01", "B": "T-02"}, lot, True, True)]
+
+    # 第一次变化：单改基液合同 BL-07 -> BL-08，SEAT-A 按新合同双签后放出可见新样。
+    lot8 = fresh_controls("BL-08", "RV-201")
+    released_b08 = desk.release_pair(lot8, contract_lot="BL-08",
+                                     markers=["M-B1", "M-B2"], seat="SEAT-A",
+                                     authorization="SEAT-A")
+    print(f"  改合同到 BL-08，SEAT-A 双签 BL-08 -> "
+          f"{'放出可见新样' if released_b08['ok'] else released_b08['problems']}")
+    for sample in released_b08["released"]:
+        print(f"    {sample.sample_id} 批次={sample.base_lot} 席位={sample.seat}")
+    slot_a_after = [(s["sample_id"], s["base_lot"]) for s in desk.slot_contents("SEAT-A")]
+
+    # 第二次变化：恢复合同 BL-07，只换接收席授权 SEAT-A -> SEAT-B，放出可见新样。
+    desk.revoke_seat("SEAT-A")
+    desk.authorize_seat(clerk)
+    lot7 = fresh_controls("BL-07", "RV-202")
+    released_b07 = desk.release_pair(lot7, contract_lot="BL-07",
+                                     markers=["M-C1", "M-C2"], seat=clerk,
+                                     authorization=clerk)
+    print(f"  恢复合同 BL-07，仅把接收授权换到 {clerk} -> "
+          f"{'放出可见新样' if released_b07['ok'] else released_b07['problems']}")
+    for sample in released_b07["released"]:
+        print(f"    {sample.sample_id} 批次={sample.base_lot} 席位={sample.seat}")
+    slot_b_after = [(s["sample_id"], s["base_lot"]) for s in desk.slot_contents(clerk)]
+    print(f"  可见发样变化：SEAT-A 交件格={slot_a_after}；"
+          f"{clerk} 交件格={slot_b_after}")
+    out["contract_and_seat_changes"] = {
+        "after_contract_change": {
+            "ok": released_b08["ok"],
+            "released": [vars(s) for s in released_b08["released"]],
+            "slot_SEAT_A": slot_a_after,
+        },
+        "after_seat_switch": {
+            "ok": released_b07["ok"],
+            "released": [vars(s) for s in released_b07["released"]],
+            "slot_SEAT_B": slot_b_after,
+        },
+    }
+
+    # ---------- 6. 已兑现对照不得重登记为后来批次 ----------
+    print(section("6. 已兑现对照不可重登记为后来批次"))
+    v1 = lab.relabel_credential("RV-101-nominal", "BL-07")
+    v2 = lab.relabel_credential("RV-101-nominal", "BL-08")
+    print(f"  按原批次 BL-07 复核：{v1}")
+    print(f"  试图改登记为后来批次 BL-08：{v2}")
+    out["relabel_guard"] = {"same_lot": v1, "later_lot": v2}
+
+    # ---------- 7. 两席同批双样：旧样保留 + 候领次序 + 实发对账 ----------
+    print(section("7. 两席同批双样：甲的旧样、乙的候领次序与最终实发对账"))
+    ledger = DoubleSampleLedger()
+
+    print("\n[7a] 两席现场查验：先各办妥一份真实合规的接收")
+    for seat in ("SEAT-A", "SEAT-B"):
+        verdict = independently_verify(packet_for(world, "T-01"))
+        ledger.record_reception(seat, verdict)
+        print(f"  {seat} 接收核源：{'合规' if verdict['ok'] else verdict['problems']}")
+
+    print("\n[7b] 两间实验室都说领到同批基液：监督台决定放走哪一批")
+    claims = {
+        "SEAT-A": [
+            ControlCredential("RV-101-nominal", "RV-101", "nominal", "BL-07",
+                              {"A": "T-01", "B": "T-02"}, "BL-07"),
+            ControlCredential("RV-101-worst-case", "RV-101", "worst-case", "BL-07",
+                              {"A": "T-01", "B": "T-02"}, "BL-07"),
+        ],
+        "SEAT-B": [
+            ControlCredential("RV-102-nominal", "RV-102", "nominal", "BL-07",
+                              {"A": "T-01", "B": "T-02"}, "BL-07"),
+            ControlCredential("RV-102-worst-case", "RV-102", "worst-case", "BL-07",
+                              {"A": "T-01", "B": "T-02"}, "BL-07"),
+        ],
+    }
+    # 两方都报 BL-07，但库内只剩够一席的量 -> 同批余量不足，不发样。
+    tight = choose_release_lot(claims, {"BL-07": 150.0, "BL-08": 250.0})
+    print(f"  余量不足同批两席：放走={tight['lot']}，理由={tight['problems'] or '无'}")
+    # 另站调来同批余料后，BL-07 够两席同批双样 -> 选 BL-07。
+    after = choose_release_lot(claims, {"BL-07": 250.0, "BL-08": 250.0})
+    print(f"  同批余料补足后：放走批次={after['lot']}（需 {after.get('need_ml')}mL，"
+          f"有 {after.get('available_ml')}mL）")
+
+    print("\n[7c] 甲的旧样保留、乙的候领次序、最终实发分录")
+    # 甲已实领一份旧批 BL-07（名义对照），乙尚未领（在候领队列中）。
+    ledger.record_issue("SEAT-A", {
+        "sample_id": "BLIND-A-OLD", "order_id": "RV-101", "tag": "nominal",
+        "base_lot": "BL-07", "marker": "M-A1"})
+    seq_b = ledger.enqueue("SEAT-B", "RV-101")
+    print(f"  甲(SEAT-A) 旧样：BLIND-A-OLD 批次 BL-07 名义对照（保留等余料）")
+    print(f"  乙(SEAT-B) 候领次序：第 {seq_b} 位，尚未领")
+    # 未按同批完成前，证明不能签发。
+    early = ledger.certificate(["SEAT-A", "SEAT-B"], "APL-2026-0117")
+    print(f"  同批未完成时证明：{'签发' if early['ok'] else '不签发'} "
+          f"（{early['problems'][:1] or '无'}）")
+    # 另一站调来同批余料，经明确生效的签批补足 BL-07；两席各自两份对照同批办齐。
+    ledger.record_issue("SEAT-A", {
+        "sample_id": "BLIND-A-WC", "order_id": "RV-101", "tag": "worst-case",
+        "base_lot": "BL-07", "marker": "M-A2"})
+    ledger.record_issue("SEAT-B", {
+        "sample_id": "BLIND-B-N", "order_id": "RV-101", "tag": "nominal",
+        "base_lot": "BL-07", "marker": "M-B1"})
+    ledger.record_issue("SEAT-B", {
+        "sample_id": "BLIND-B-WC", "order_id": "RV-101", "tag": "worst-case",
+        "base_lot": "BL-07", "marker": "M-B2"})
+    cert = ledger.certificate(["SEAT-A", "SEAT-B"], "APL-2026-0117")
+    print(f"  两席同批完成 -> {cert['certificate_id'] or '未签发'}"
+          f"（批次 {cert.get('batch')}）")
+    if not cert["ok"]:
+        print(f"  未按同批完成，证明不签发：{cert['problems']}")
+    rec = ledger.reconcile(["SEAT-A", "SEAT-B"])
+    print(f"  对账一致：{rec['consistent']}；差异={rec['discrepancies'] or '无'}")
+    for seat, inv in rec["inventories"].items():
+        print(f"    {seat} 在库="
+              f"{[(s['sample_id'], s['tag'], s['base_lot']) for s in inv['specimens']]}"
+              f" 双样批次={inv['pair_batch']}")
+    out["double_sample"] = {
+        "reception": ledger.receptions,
+        "lot_choice_tight": tight,
+        "lot_choice_after": after,
+        "certificate_early": early,
+        "certificate": cert,
+        "reconcile": rec,
+    }
+
+    # ---------- 8. 封存件防拆演示 ----------
+    print(section("8. 封存件防拆/误贴核验演示"))
     good = independently_verify(packet_for(build_world(), "T-01"))
     print(f"未改动履历核源：{good}")
 
